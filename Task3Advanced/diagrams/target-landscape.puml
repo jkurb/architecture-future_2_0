@@ -1,0 +1,118 @@
+@startuml target-landscape
+!include <c4/C4_Container.puml>
+
+LAYOUT_TOP_DOWN()
+HIDE_STEREOTYPE()
+SHOW_PERSON_PORTRAIT()
+
+skinparam linetype polyline
+skinparam nodesep 55
+skinparam ranksep 75
+skinparam defaultTextAlignment center
+
+title Будущее 2.0 — целевой ландшафт, уровень контейнеров (36 мес.)
+
+Person(operator, "Оператор / врач клиники", "Пациентский поток, приём")
+Person(client, "Клиент", "Пациент и клиент банка")
+Person(analyst, "Бизнес-пользователь", "Отчёты и срезы в пределах своего доступа")
+
+System_Ext(pharma, "Фарма-партнёры", "Заказы, склад, поставки")
+System_Ext(devicemaker, "Производитель медоборудования", "IoT-телеметрия оборудования")
+System_Ext(regulators, "Регуляторы", "ЦБ РФ, Росздравнадзор")
+
+System_Boundary(med, "Медицинский домен — защищённый контур") {
+    Container(clinic_portal, "Клинический портал", "Web SPA, BFF — Java / Spring Boot", "Рабочее место оператора и врача. Замена PowerBuilder")
+    Container(patient_flow, "Сервисы пациентского потока", "Java / Spring Boot", "Запись, расписание, маршрутизация. Публикуют события")
+    ContainerDb(emr, "ЭМК-система", "PostgreSQL", "Медкарты, истории болезни, исследования. В аналитику не передаются")
+}
+
+System_Boundary(fin, "Финтех-домен — банковский контур") {
+    Container(core_banking, "Core banking", "Java / Spring Boot", "Счета, проводки, главная книга")
+    Container(payments, "Платёжные сервисы", "Java / Spring Boot", "Платежи, эквайринг, переводы")
+    Container(fin_calc, "Финансовые расчёты", "Java / Spring Boot", "Биллинг клиник, взаиморасчёты доменов. Пилот событийной модели")
+}
+
+System_Boundary(ai, "ИИ-домен") {
+    Container(ml_platform, "ML-платформа", "Python / Kubernetes", "Feature store, обучение, реестр моделей")
+    Container(inference, "Inference-сервисы", "Python", "Диагностические модели для клиник — внутри медконтура")
+}
+
+System_Boundary(evt, "Событийная платформа — ядро интеграции") {
+    ContainerQueue(kafka, "Брокер событий", "Managed Kafka", "Доменные топики, DLQ, ретеншн-политики")
+    Container(schema_registry, "Каталог схем", "Schema Registry", "Контракты событий, проверка совместимости")
+    Container(stream_proc, "Потоковая обработка", "Apache Flink", "Обогащение, агрегация, near-real-time витрины")
+}
+
+System_Boundary(dp, "Дата-платформа") {
+    ContainerDb(lakehouse, "Lakehouse", "Object Storage + Iceberg", "Слои raw/core/marts; данные доменов как продукты")
+    ContainerDb(marts, "Аналитические витрины", "ClickHouse", "Батч- и потоковые витрины для отчётности")
+    Container(dataportal, "Портал «Витрина данных»", "Web + semantic layer", "Самообслуживание: отчёты и конструктор, RBAC/RLS")
+    Container(catalog, "Каталог данных", "DataHub", "Метаданные, lineage, владельцы, SLA датасетов")
+}
+
+System_Boundary(pf, "Платформенные сервисы") {
+    Container(apigw, "API Gateway", "Kong", "Внешние API: клиенты, партнёры, регуляторная отчётность")
+    Container(idp, "IdP / SSO", "Keycloak, OIDC", "Единая аутентификация, роли и атрибуты доступа")
+}
+
+System_Boundary(legacy, "Легаси-мосты — вывод к 36 мес.") {
+    Container(acl_layer, "Антикоррупционный слой", "Адаптеры + Debezium", "Транслирует легаси-модели в доменные события и обратно")
+    ContainerDb(dwh_legacy, "DWH-мост", "SQL Server 2008", "Остаточная логика на время миграции")
+    Container(camel_legacy, "ESB-мост", "Apache Camel", "Немигрированные интеграции")
+}
+
+' --- Пользовательские потоки ---
+Rel_D(operator, clinic_portal, "работает", "HTTPS")
+Rel_D(client, apigw, "запись, платежи, ЛК", "HTTPS")
+Rel_D(analyst, dataportal, "строит отчёты", "HTTPS")
+
+' --- Медицинский домен ---
+Rel_D(clinic_portal, patient_flow, "команды", "gRPC")
+Rel_D(clinic_portal, emr, "чтение и запись ЭМК", "REST API")
+Rel_D(patient_flow, kafka, "события визитов и записей", "async, Avro")
+Rel_R(emr, inference, "данные для диагностики", "внутри защищённого контура")
+
+' --- Финтех-домен ---
+Rel_D(core_banking, kafka, "события проводок", "async, Avro")
+Rel_D(payments, kafka, "события платежей", "async, Avro")
+Rel_D(fin_calc, kafka, "публикация и подписка", "async, Avro")
+
+' --- Событийная платформа ---
+Rel_R(kafka, schema_registry, "валидация схем при публикации", "HTTP")
+Rel_D(kafka, stream_proc, "потоки событий", "Kafka protocol")
+Rel_D(stream_proc, marts, "NRT-агрегаты", "exactly-once sink")
+Rel_D(stream_proc, lakehouse, "приземление событий", "Iceberg commit")
+
+' --- Дата-платформа ---
+Rel_U(dataportal, marts, "запросы", "SQL")
+Rel_R(dataportal, catalog, "поиск и права датасетов", "REST")
+Rel_D(dataportal, idp, "AuthN / AuthZ", "OIDC")
+Rel_D(ml_platform, lakehouse, "обезличенные фичи", "S3 / Iceberg")
+
+' --- Внешние участники ---
+Rel_D(pharma, apigw, "заказы, поставки", "REST + события")
+Rel_D(devicemaker, kafka, "телеметрия оборудования", "MQTT-шлюз")
+Rel_D(apigw, regulators, "обязательная отчётность", "защищённые каналы")
+
+' --- Маршрутизация API Gateway в домены ---
+Rel_U(apigw, patient_flow, "запись на приём, ЛК пациента", "REST")
+Rel_U(apigw, payments, "платёжные операции клиентов", "REST")
+
+' --- Легаси-мосты ---
+Rel_D(kafka, acl_layer, "события для немигрированных потребителей", "async, Avro")
+Rel_D(acl_layer, dwh_legacy, "CDC-захват и обратная запись", "Debezium / JDBC")
+Rel_D(acl_layer, camel_legacy, "адаптация маршрутов", "JMS / HTTP")
+Rel_U(acl_layer, kafka, "легаси-данные как события", "async, Avro")
+
+' --- Layout hints ---
+Lay_R(operator, client)
+Lay_R(client, analyst)
+Lay_D(client, med)
+Lay_D(analyst, fin)
+Lay_R(clinic_portal, core_banking)
+Lay_D(kafka, lakehouse)
+Lay_D(marts, apigw)
+Lay_R(apigw, idp)
+Lay_R(pf, legacy)
+
+@enduml

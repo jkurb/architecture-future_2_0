@@ -4,78 +4,9 @@
 
 ## Карта контекстов
 
-```plantuml
-@startuml bounded-contexts
-!include <c4/C4_Container.puml>
+![Карта bounded contexts и отношений между ними](diagrams/bounded-contexts.png)
 
-LAYOUT_TOP_DOWN()
-HIDE_STEREOTYPE()
-
-skinparam linetype polyline
-skinparam nodesep 50
-skinparam ranksep 70
-skinparam defaultTextAlignment center
-
-title Карта bounded contexts и отношений между ними
-
-System_Boundary(med_d, "Медицинский домен") {
-    Container(bc_pf, "Пациентский поток", "CORE", "Запись, расписание, визиты, маршрутизация пациентов")
-    Container(bc_emr, "Клиническая документация", "CORE, защищённый контур", "Медкарты, назначения, результаты исследований")
-}
-
-System_Boundary(fin_d, "Финтех-домен") {
-    Container(bc_billing, "Расчёты экосистемы", "SUPPORTING", "Биллинг услуг, счета, взаиморасчёты юрлиц группы")
-    Container(bc_pay, "Платежи", "SUPPORTING", "Эквайринг, переводы, платёжные системы")
-    Container(bc_core, "Счета и проводки", "SUPPORTING", "Core banking: главная книга, балансы")
-    Container(bc_lending, "Кредитование", "CORE для банка", "Заявки, скоринг, кредитные договоры")
-}
-
-System_Boundary(ai_d, "ИИ-домен") {
-    Container(bc_inference, "Диагностический вывод", "CORE", "Заключения ИИ по медицинским исследованиям")
-    Container(bc_ml, "Жизненный цикл моделей", "SUPPORTING", "Обучение, реестр, версии, качество моделей")
-}
-
-System_Boundary(corp_d, "Корпоративный домен (головной офис)") {
-    Container(bc_party, "Профиль клиента", "SUPPORTING", "Мастер-данные клиента экосистемы, согласия на обработку")
-    Container(bc_staff, "Персонал и инвентаризация", "GENERIC", "HR, учёт оборудования клиник")
-    Container(bc_analytics, "Аналитика (дата-платформа)", "GENERIC", "Витрины, семантический слой, портал самообслуживания")
-}
-
-System_Boundary(new_d, "Новые направления (после интеграции)") {
-    Container(bc_pharma, "Фарма-заказы", "SUPPORTING", "Заказы и поставки лекарственных средств")
-    Container(bc_iot, "Телеметрия оборудования", "SUPPORTING", "Состояние и алерты медоборудования")
-}
-
-System_Boundary(legacy_d, "Легаси (до вывода)") {
-    Container(bc_legacy, "DWH + Camel", "мост", "Немигрированная логика и интеграции")
-}
-
-' --- Отношения контекстов (context map) ---
-Rel_R(bc_pf, bc_emr, "Partnership: визит открывает записи в ЭМК", "события + REST в контуре")
-Rel_D(bc_emr, bc_inference, "Customer-Supplier: медицина — заказчик заключений", "защищённый канал")
-Rel_U(bc_ml, bc_inference, "поставляет версии моделей", "реестр моделей")
-Rel_D(bc_pf, bc_billing, "Published Language: события визитов", "Kafka, med.*")
-Rel_R(bc_billing, bc_pay, "Customer-Supplier: счета к оплате", "события fin.*")
-Rel_R(bc_pay, bc_core, "Customer-Supplier: платежи в проводки", "события fin.*")
-Rel_D(bc_lending, bc_core, "договоры порождают счета и проводки", "события fin.*")
-Rel_U(bc_party, bc_pf, "OHS/PL: мастер-данные клиента", "события corp.* + API")
-Rel_U(bc_party, bc_lending, "клиент и согласия для KYC", "события corp.* + API")
-Rel_D(bc_pharma, bc_billing, "заказы в расчёты", "события pharma.*")
-Rel_D(bc_iot, bc_staff, "алерты для обслуживания оборудования", "события iot.*")
-Rel_D(bc_legacy, bc_analytics, "ACL: легаси-данные через антикоррупционный слой", "CDC")
-
-' Аналитика подписана на всё (Published Language)
-Rel_D(bc_billing, bc_analytics, "события как data products", "Kafka")
-Rel_D(bc_pf, bc_analytics, "операционные события без медданных", "Kafka")
-
-Lay_R(med_d, fin_d)
-Lay_D(med_d, ai_d)
-Lay_D(fin_d, corp_d)
-Lay_D(ai_d, new_d)
-Lay_R(corp_d, legacy_d)
-
-@enduml
-```
+Исходник: [diagrams/bounded-contexts.puml](diagrams/bounded-contexts.puml)
 
 ## Состав и назначение контекстов
 

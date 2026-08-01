@@ -1,0 +1,55 @@
+@startuml event-platform-components
+!include <c4/C4_Component.puml>
+
+LAYOUT_TOP_DOWN()
+HIDE_STEREOTYPE()
+SHOW_PERSON_PORTRAIT()
+
+skinparam linetype polyline
+skinparam nodesep 55
+skinparam ranksep 75
+skinparam defaultTextAlignment center
+
+title Событийная платформа — детализация подсистемы
+
+Container_Ext(producers, "Доменные сервисы-продюсеры", "", "Пациентский поток, платежи, расчёты, IoT-шлюз")
+ContainerDb_Ext(dwh, "DWH-мост", "SQL Server 2008", "Легаси — источник CDC")
+
+Container_Boundary(ep, "Событийная платформа") {
+    ComponentQueue(topics, "Доменные топики", "Kafka", "Раздельные неймспейсы: med.*, fin.*, ai.*, corp.*, iot.*")
+    Component(registry, "Schema Registry", "Avro / Protobuf", "Контракты contract-first; запрет ломающих изменений")
+    ComponentQueue(dlq, "DLQ и репроцессинг", "Kafka topics + оператор", "Изоляция сбойных сообщений, повторная обработка после исправления")
+    Component(cdc, "CDC-коннекторы", "Debezium", "Захват изменений из легаси DWH — мост на миграцию")
+    Component(flink, "Потоковые задания", "Flink", "Обогащение, дедупликация, оконные агрегаты")
+    Component(sinks, "Sink-коннекторы", "Kafka Connect", "Доставка в витрины и lakehouse exactly-once")
+    Component(monitoring, "Мониторинг платформы", "Prometheus + Grafana", "Lag потребителей, throughput, SLO потоков")
+}
+
+Container_Ext(consumers, "Потребители", "", "Доменные сервисы, витрины, ML-платформа")
+ContainerDb_Ext(storage, "Витрины / Lakehouse", "ClickHouse / Iceberg", "Аналитическое хранение")
+
+' --- Входные потоки ---
+Rel_D(producers, topics, "публикация событий", "async, Avro")
+Rel_R(dwh, cdc, "захват изменений", "Debezium, CDC")
+Rel_R(cdc, topics, "легаси-изменения как события", "async, Avro")
+
+' --- Внутри платформы ---
+Rel_R(topics, registry, "проверка схемы при публикации", "HTTP")
+Rel_R(topics, dlq, "необработанные сообщения", "async")
+Rel_L(dlq, topics, "репроцессинг после исправления", "async")
+Rel_D(topics, flink, "входные потоки", "Kafka protocol")
+Rel_U(flink, topics, "производные потоки", "async, Avro")
+Rel_L(monitoring, topics, "метрики брокера и лага", "JMX / Prometheus")
+
+' --- Выходные потоки ---
+Rel_D(topics, consumers, "подписка", "consumer groups")
+Rel_D(topics, sinks, "доставка в хранилища", "Kafka Connect")
+Rel_D(sinks, storage, "exactly-once запись", "JDBC / Iceberg commit")
+
+' --- Layout hints ---
+Lay_R(producers, dwh)
+Lay_D(topics, sinks)
+Lay_R(consumers, storage)
+Lay_D(registry, dlq)
+
+@enduml

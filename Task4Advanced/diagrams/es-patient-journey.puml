@@ -1,0 +1,75 @@
+@startuml es-patient-journey
+left to right direction
+skinparam defaultTextAlignment center
+skinparam rectangle {
+    FontSize 12
+}
+
+title Event Storming — путь пациента (домены: медицина, ИИ, финтех, аналитика)
+
+actor "Пациент" as patient
+actor "Оператор / врач" as doctor
+
+rectangle "Записаться\nна приём" as cmd_book #87CEEB
+rectangle "Запись на приём\n(агрегат)" as agg_appt #FFEB3B
+rectangle "Пациент записан\nна приём" as ev_booked #FFA500
+rectangle "Зарегистрирован\nновый пациент" as ev_registered #FFA500
+rectangle "Политика:\nновый клиент → завести\nпрофиль в «Профиле клиента»" as pol_party #D1B3FF
+
+rectangle "Начать визит" as cmd_visit #87CEEB
+rectangle "Визит\n(агрегат)" as agg_visit #FFEB3B
+rectangle "Визит начат" as ev_vstart #FFA500
+
+rectangle "Назначить\nисследование" as cmd_study #87CEEB
+rectangle "Назначение\n(агрегат, ЭМК)" as agg_order #FFEB3B
+rectangle "Исследование\nназначено" as ev_ordered #FFA500
+rectangle "Политика:\nназначение → запрос\nк ИИ-диагностике" as pol_ai #D1B3FF
+rectangle "ИИ-inference\n(защищённый контур)" as ext_ai #FFC0CB
+rectangle "Пройдено\nисследование ИИ" as ev_ai #FFA500
+
+rectangle "Завершить визит" as cmd_done #87CEEB
+rectangle "Визит завершён" as ev_vdone #FFA500
+
+rectangle "Политика:\nвизит завершён →\nвыставить счёт" as pol_bill #D1B3FF
+rectangle "Счёт\n(агрегат)" as agg_invoice #FFEB3B
+rectangle "Счёт выставлен" as ev_invoice #FFA500
+
+rectangle "Оплатить" as cmd_pay #87CEEB
+rectangle "Платёж\n(агрегат)" as agg_payment #FFEB3B
+rectangle "Платёж\nподтверждён" as ev_paid #FFA500
+rectangle "Политика:\nплатёж → проводки" as pol_ledger #D1B3FF
+rectangle "Проводка\nвыполнена" as ev_posted #FFA500
+
+rectangle "Витрина выручки клиник\n(near-real-time)" as rm_revenue #90EE90
+rectangle "Витрина загрузки врачей" as rm_load #90EE90
+
+patient --> cmd_book
+cmd_book --> agg_appt
+agg_appt --> ev_booked
+agg_appt --> ev_registered : первый визит
+ev_registered --> pol_party
+doctor --> cmd_visit
+ev_booked --> cmd_visit : день приёма
+cmd_visit --> agg_visit
+agg_visit --> ev_vstart
+doctor --> cmd_study
+cmd_study --> agg_order
+agg_order --> ev_ordered
+ev_ordered --> pol_ai
+pol_ai --> ext_ai
+ext_ai --> ev_ai
+doctor --> cmd_done
+cmd_done --> agg_visit
+agg_visit --> ev_vdone
+ev_vdone --> pol_bill
+pol_bill --> agg_invoice
+agg_invoice --> ev_invoice
+ev_invoice --> cmd_pay : пациент оплачивает
+cmd_pay --> agg_payment
+agg_payment --> ev_paid
+ev_paid --> pol_ledger
+pol_ledger --> ev_posted
+ev_vdone --> rm_load
+ev_paid --> rm_revenue
+
+@enduml
