@@ -103,6 +103,21 @@ terraform apply -var-file=prod.tfvars
 
 Удаление окружения: `terraform destroy -var-file=<env>.tfvars` из соответствующей директории.
 
+## Локальная проверка (без доступа к облаку)
+
+```bash
+# 1. Форматирование
+terraform fmt -recursive -check
+
+# 2. Синтаксис и согласованность ссылок (для каждого окружения)
+cd envs/dev && terraform init -backend=false && terraform validate
+
+# 3. Тесты модуля с мок-провайдером (Terraform >= 1.7 / OpenTofu)
+cd modules/vm && terraform init -backend=false && terraform test
+```
+
+Тесты в [modules/vm/tests/vm.tftest.hcl](modules/vm/tests/vm.tftest.hcl) проверяют без создания реальных ресурсов: соответствие ядер/RAM/имени входным параметрам, размер/тип/зону подключаемого диска, привязку к подсети и NAT, формат SSH-ключа в metadata, срабатывание валидации `cores`. Полная проверка `terraform plan / apply` требует аутентификации в Yandex Cloud и реальных ID в `.tfvars`.
+
 ## Принятые решения и компромиссы
 
 - **Отдельные директории окружений вместо workspaces.** Изоляция state и невозможность применить не тот `.tfvars` к не тому окружению. Компромисс: дублирование обвязки (`main.tf`, `variables.tf`) в трёх директориях; при росте числа сред целесообразно перейти на Terragrunt или workspaces с backend-разделением.
