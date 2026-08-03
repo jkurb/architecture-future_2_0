@@ -52,6 +52,7 @@ System_Boundary(dp, "Дата-платформа") {
 
 System_Boundary(pf, "Платформенные сервисы") {
     Container(apigw, "API Gateway", "Kong", "Внешние API: клиенты, партнёры, регуляторная отчётность")
+    Container(iotgw, "IoT Gateway", "EMQX / MQTT", "Приём телеметрии: mTLS, сертификаты устройств, квоты и нормализация сообщений")
     Container(idp, "IdP / SSO", "Keycloak, OIDC", "Единая аутентификация, роли и атрибуты доступа")
 }
 
@@ -91,7 +92,8 @@ Rel_D(ml_platform, lakehouse, "обезличенные фичи", "S3 / Iceberg
 
 ' --- Внешние участники ---
 Rel_D(pharma, apigw, "заказы, поставки", "REST + события")
-Rel_D(devicemaker, kafka, "телеметрия оборудования", "MQTT-шлюз")
+Rel_D(devicemaker, iotgw, "телеметрия оборудования", "MQTT over TLS")
+Rel_U(iotgw, kafka, "нормализованные IoT-события", "async, Avro")
 Rel_D(apigw, regulators, "обязательная отчётность", "защищённые каналы")
 
 ' --- Маршрутизация API Gateway в домены ---
@@ -113,6 +115,7 @@ Lay_R(clinic_portal, core_banking)
 Lay_D(kafka, lakehouse)
 Lay_D(marts, apigw)
 Lay_R(apigw, idp)
+Lay_R(apigw, iotgw)
 Lay_R(pf, legacy)
 
 @enduml
