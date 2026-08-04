@@ -1,0 +1,55 @@
+@startuml es-lending
+left to right direction
+skinparam defaultTextAlignment center
+skinparam rectangle {
+    FontSize 12
+}
+
+title Event Storming — кредитный конвейер (домены: финтех, ИИ, корпоративный)
+
+actor "Клиент банка" as client
+
+rectangle "Подать заявку\nна кредит" as cmd_apply #87CEEB
+rectangle "Кредитная заявка\n(агрегат)" as agg_app #FFEB3B
+rectangle "Заявка подана" as ev_applied #FFA500
+
+rectangle "Политика:\nзаявка → запрос профиля\nи согласий клиента" as pol_kyc #D1B3FF
+rectangle "Профиль клиента\n(BC, corp)" as ext_party #FFC0CB
+rectangle "Согласие\nподтверждено" as ev_consent #FFA500
+
+rectangle "Политика:\nданные собраны →\nскоринг" as pol_scoring #D1B3FF
+rectangle "Скоринг-модель\n(ИИ-домен)" as ext_scoring #FFC0CB
+rectangle "Скоринг\nрассчитан" as ev_scored #FFA500
+
+rectangle "Одобрить кредит" as cmd_approve #87CEEB
+rectangle "Кредитный договор\n(агрегат)" as agg_loan #FFEB3B
+rectangle "Создан кредитный\nдоговор" as ev_contract #FFA500
+
+rectangle "Выдать кредит" as cmd_disburse #87CEEB
+rectangle "Кредит выдан" as ev_disbursed #FFA500
+rectangle "Политика:\nвыдача → проводки\nи график платежей" as pol_post #D1B3FF
+rectangle "Проводка\nвыполнена" as ev_posted2 #FFA500
+
+rectangle "Витрина кредитного\nпортфеля (для ЦБ и офиса)" as rm_portfolio #90EE90
+
+client --> cmd_apply
+cmd_apply --> agg_app
+agg_app --> ev_applied
+ev_applied --> pol_kyc
+pol_kyc --> ext_party
+ext_party --> ev_consent
+ev_consent --> pol_scoring
+pol_scoring --> ext_scoring
+ext_scoring --> ev_scored
+ev_scored --> cmd_approve : андеррайтер\nили автоправило
+cmd_approve --> agg_loan
+agg_loan --> ev_contract
+cmd_disburse --> agg_loan
+ev_contract --> cmd_disburse
+agg_loan --> ev_disbursed
+ev_disbursed --> pol_post
+pol_post --> ev_posted2
+ev_contract --> rm_portfolio
+ev_disbursed --> rm_portfolio
+
+@enduml

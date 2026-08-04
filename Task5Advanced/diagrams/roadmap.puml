@@ -1,0 +1,30 @@
+@startgantt roadmap
+projectscale monthly
+Project starts 2026-09-01
+printscale monthly zoom 2
+
+-- Этап 0: подготовка --
+[Согласование архитектуры и границ доменов] starts 2026-09-01 and lasts 8 weeks
+[Найм и обучение платформенной команды] starts 2026-09-01 and lasts 13 weeks
+[Инвентаризация логики DWH и PowerBuilder] starts 2026-10-01 and lasts 17 weeks
+
+-- Этап 1: пилот (0-6 мес) --
+[Событийная платформа: Kafka, Schema Registry, DLQ] starts 2026-11-01 and lasts 13 weeks
+[Пилот Data Mesh: домен финансовых расчётов] starts 2026-12-01 and lasts 17 weeks
+[MVP витрины по финрасчётам] starts 2027-01-15 and lasts 8 weeks
+
+-- Этап 2: масштабирование (6-18 мес) --
+[ACL: CDC из DWH, адаптеры Camel] starts 2027-03-01 and lasts 22 weeks
+[Подключение доменов: пациентский поток, платежи] starts 2027-04-01 and lasts 26 weeks
+[Портал «Витрина данных» v1 + семантический слой] starts 2027-04-01 and lasts 22 weeks
+[Потоковые витрины (Flink - ClickHouse)] starts 2027-06-01 and lasts 22 weeks
+[Клинический портал вместо PowerBuilder] starts 2027-05-01 and lasts 43 weeks
+[Миграция приоритетных отчётов Power BI] starts 2027-07-01 and lasts 30 weeks
+
+-- Этап 3: доменная аналитика (18-36 мес) --
+[Тираж Data Mesh: ИИ-домен, кредитование, HR] starts 2028-03-01 and lasts 39 weeks
+[Отказ от синхронных интеграций на критическом пути] starts 2028-03-01 and lasts 52 weeks
+[Подключение фармы и IoT-телеметрии] starts 2028-06-01 and lasts 30 weeks
+[Вывод DWH 2008 и Camel] starts 2028-09-01 and lasts 52 weeks
+
+@endgantt

@@ -1,0 +1,174 @@
+# CI/CD для Task2Advanced: Terraform + удалённый state в S3-совместимом хранилище.
+#
+# Триггеры:
+#   - pull_request (paths: Task2Advanced/**) — статические проверки: fmt, validate, unit-тесты модуля;
+#   - workflow_dispatch («кнопка» Run workflow) — выбор окружения и действия (plan / apply / destroy).
+#
+# Ручное одобрение apply реализовано через GitHub Environments:
+# job `apply` привязан к environment с required reviewers — выполнение
+# останавливается до нажатия «Review deployments → Approve and deploy».
+
+name: 'Task2 Terraform CI/CD'
+
+on:
+  pull_request:
+    paths:
+      - 'Task2Advanced/**'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Целевое окружение'
+        type: choice
+        options: [dev, stage, prod]
+        required: true
+      action:
+        description: 'Действие'
+        type: choice
+        options: [plan, apply, destroy]
+        default: plan
+        required: true
+
+# Не допускаем параллельных запусков на одно окружение —
+# защита от гонок за state в дополнение к lock-файлу backend'а.
+concurrency:
+  group: terraform-task2-${{ github.event.inputs.environment || github.ref }}
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: 'true'
+  TF_INPUT: 'false'
+  TF_VERSION: '1.10.5'
+
+jobs:
+  # ---------- Этап 1: статические проверки (PR и перед любым plan/apply) ----------
+  checks:
+    name: 'fmt / validate / test'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Task2Advanced
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: terraform fmt -check
+        run: terraform fmt -check -recursive
+
+      - name: terraform validate (все окружения, без backend)
+        run: |
+          for e in dev stage prod; do
+            terraform -chdir=envs/$e init -backend=false -input=false
+            terraform -chdir=envs/$e validate
+          done
+
+      - name: Unit-тесты модуля (mock provider, без облака)
+        run: |
+          terraform -chdir=modules/vm init -backend=false -input=false
+          terraform -chdir=modules/vm test
+
+  # ---------- Этап 2: terraform plan (только ручной запуск) ----------
+  plan:
+    name: 'plan: ${{ github.event.inputs.environment }}'
+    if: github.event_name == 'workflow_dispatch'
+    needs: checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Task2Advanced/envs/${{ github.event.inputs.environment }}
+    env:
+      # Доступ к S3-backend (static key сервисного аккаунта)
+      AWS_ACCESS_KEY_ID: ${{ secrets.TFSTATE_ACCESS_KEY }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.TFSTATE_SECRET_KEY }}
+      # Аутентификация провайдера yandex
+      YC_SERVICE_ACCOUNT_KEY_FILE: ${{ github.workspace }}/sa-key.json
+      # SSH-ключ попадает в план из секрета, а не из tfvars
+      TF_VAR_ssh_public_key: ${{ secrets.SSH_PUBLIC_KEY }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Записать ключ сервисного аккаунта
+        working-directory: ${{ github.workspace }}
+        run: echo '${{ secrets.YC_SA_KEY_JSON }}' > sa-key.json
+
+      - name: terraform init (remote state)
+        run: terraform init -backend-config=backend.hcl
+
+      - name: terraform plan
+        run: |
+          EXTRA=""
+          if [ "${{ github.event.inputs.action }}" = "destroy" ]; then
+            EXTRA="-destroy"
+          fi
+          terraform plan $EXTRA \
+            -var-file=${{ github.event.inputs.environment }}.tfvars \
+            -out=tfplan
+
+      - name: План в отчёт запуска
+        run: |
+          echo '## Terraform plan — ${{ github.event.inputs.environment }} (${{ github.event.inputs.action }})' >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          terraform show -no-color tfplan >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+
+      - name: Сохранить план как артефакт
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-${{ github.event.inputs.environment }}-${{ github.run_id }}
+          path: Task2Advanced/envs/${{ github.event.inputs.environment }}/tfplan
+          retention-days: 5
+
+  # ---------- Этап 3: terraform apply — только после ручного одобрения ----------
+  apply:
+    name: 'apply: ${{ github.event.inputs.environment }}'
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["apply","destroy"]'), github.event.inputs.action)
+    needs: plan
+    runs-on: ubuntu-latest
+    # Environment с required reviewers = пауза до ручного одобрения («кнопка»)
+    environment: ${{ github.event.inputs.environment }}
+    defaults:
+      run:
+        working-directory: Task2Advanced/envs/${{ github.event.inputs.environment }}
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.TFSTATE_ACCESS_KEY }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.TFSTATE_SECRET_KEY }}
+      YC_SERVICE_ACCOUNT_KEY_FILE: ${{ github.workspace }}/sa-key.json
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Записать ключ сервисного аккаунта
+        working-directory: ${{ github.workspace }}
+        run: echo '${{ secrets.YC_SA_KEY_JSON }}' > sa-key.json
+
+      - name: terraform init (remote state)
+        run: terraform init -backend-config=backend.hcl
+
+      - name: Получить сохранённый план
+        uses: actions/download-artifact@v4
+        with:
+          name: tfplan-${{ github.event.inputs.environment }}-${{ github.run_id }}
+          path: Task2Advanced/envs/${{ github.event.inputs.environment }}
+
+      # Применяется РОВНО тот план, который был одобрен (все значения
+      # переменных вшиты в tfplan) — поэтому var-file здесь не нужен.
+      - name: terraform apply
+        run: terraform apply -auto-approve tfplan

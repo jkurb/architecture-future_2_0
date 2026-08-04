@@ -1,0 +1,55 @@
+@startuml dataportal-components
+!include <c4/C4_Component.puml>
+
+LAYOUT_TOP_DOWN()
+HIDE_STEREOTYPE()
+SHOW_PERSON_PORTRAIT()
+
+skinparam linetype polyline
+skinparam nodesep 55
+skinparam ranksep 75
+skinparam defaultTextAlignment center
+
+title Портал «Витрина данных» — детализация подсистемы
+
+Person(analyst, "Бизнес-пользователь", "Отчёты в пределах своего уровня доступа")
+
+Container_Boundary(portal, "Портал «Витрина данных»") {
+    Component(ui, "Web-приложение", "SPA, TypeScript / React", "Каталог отчётов, конструктор срезов, подписки")
+    Component(bff, "BFF / API", "Java / Spring Boot", "Единая точка входа UI, агрегация вызовов")
+    Component(access, "Сервис доступа", "RBAC + ABAC, RLS", "Права на датасеты, строки и колонки; маскирование ПДн")
+    Component(builder, "Конструктор отчётов", "", "Сборка отчёта из метрик, сохранение и шаринг")
+    Component(semantic, "Семантический слой", "Metrics store", "Единые определения KPI для всех доменов")
+    Component(queryeng, "Федеративный движок запросов", "Trino", "SQL к витринам и lakehouse без копирования данных")
+    Component(scheduler, "Планировщик рассылок", "", "Регулярные выгрузки: e-mail, файлы, API")
+    Component(audit, "Аудит и usage-аналитика", "", "Кто, что, когда запрашивал; популярность датасетов")
+}
+
+Container_Ext(idp, "IdP / SSO", "Keycloak, OIDC", "Аутентификация, роли, атрибуты")
+Container_Ext(catalog, "Каталог данных", "DataHub", "Метаданные, lineage, владельцы")
+ContainerDb_Ext(marts, "Аналитические витрины", "ClickHouse", "Батч и NRT")
+ContainerDb_Ext(lakehouse, "Lakehouse", "Object Storage + Iceberg", "Слои core/marts")
+
+' --- Основной поток: сверху вниз ---
+Rel_D(analyst, ui, "работает", "HTTPS")
+Rel_D(ui, bff, "вызовы API", "REST / GraphQL")
+Rel_R(bff, access, "проверка прав на каждый запрос", "gRPC")
+Rel_R(access, idp, "токены, роли, атрибуты", "OIDC")
+Rel_D(bff, builder, "создание отчётов")
+Rel_D(builder, semantic, "метрики и измерения")
+Rel_D(semantic, queryeng, "генерация SQL")
+Rel_D(queryeng, marts, "запросы к витринам", "SQL")
+Rel_D(queryeng, lakehouse, "федеративные запросы", "SQL")
+Rel_L(bff, catalog, "поиск датасетов, описания", "REST")
+Rel_R(scheduler, semantic, "выполнение по расписанию")
+Rel_R(bff, audit, "журналирование действий", "async")
+
+' --- Layout hints ---
+Lay_D(ui, bff)
+Lay_D(bff, builder)
+Lay_D(builder, semantic)
+Lay_D(semantic, queryeng)
+Lay_R(marts, lakehouse)
+Lay_L(scheduler, semantic)
+
+@enduml
