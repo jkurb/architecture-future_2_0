@@ -20,37 +20,37 @@ System_Ext(pharma, "Фарма-партнёры", "Заказы, склад, п�
 System_Ext(devicemaker, "Производитель медоборудования", "IoT-телеметрия оборудования")
 System_Ext(regulators, "Регуляторы", "ЦБ РФ, Росздравнадзор")
 
-System_Boundary(med, "Медицинский домен — защищённый контур") {
+System_Boundary(med, "Медицинский домен — собственный защищённый контур") {
     Container(clinic_portal, "Клинический портал", "Web SPA, BFF — Java / Spring Boot", "Рабочее место оператора и врача. Замена PowerBuilder")
     Container(patient_flow, "Сервисы пациентского потока", "Java / Spring Boot", "Запись, расписание, маршрутизация. Публикуют события")
     ContainerDb(emr, "ЭМК-система", "PostgreSQL", "Медкарты, истории болезни, исследования. В аналитику не передаются")
 }
 
-System_Boundary(fin, "Финтех-домен — банковский контур") {
+System_Boundary(fin, "Финтех-домен — собственный банковский контур") {
     Container(core_banking, "Core banking", "Java / Spring Boot", "Счета, проводки, главная книга")
     Container(payments, "Платёжные сервисы", "Java / Spring Boot", "Платежи, эквайринг, переводы")
     Container(fin_calc, "Финансовые расчёты", "Java / Spring Boot", "Биллинг клиник, взаиморасчёты доменов. Пилот событийной модели")
 }
 
-System_Boundary(ai, "ИИ-домен") {
-    Container(ml_platform, "ML-платформа", "Python / Kubernetes", "Feature store, обучение, реестр моделей")
-    Container(inference, "Inference-сервисы", "Python", "Диагностические модели для клиник — внутри медконтура")
+System_Boundary(ai, "ИИ-домен — гибрид") {
+    Container(ml_platform, "ML-платформа", "Python / Managed Kubernetes", "Feature store, обучение на обезличенных данных и реестр моделей — Yandex Cloud")
+    Container(inference, "Inference-сервисы", "Python / on-prem", "Диагностические модели на исходных данных — внутри собственного медконтура")
 }
 
-System_Boundary(evt, "Событийная платформа — ядро интеграции") {
+System_Boundary(evt, "Событийная платформа — Yandex Cloud") {
     ContainerQueue(kafka, "Брокер событий", "Managed Kafka", "Доменные топики, DLQ, ретеншн-политики")
     Container(schema_registry, "Каталог схем", "Schema Registry", "Контракты событий, проверка совместимости")
     Container(stream_proc, "Потоковая обработка", "Apache Flink", "Обогащение, агрегация, near-real-time витрины")
 }
 
-System_Boundary(dp, "Дата-платформа") {
+System_Boundary(dp, "Дата-платформа — Yandex Cloud") {
     ContainerDb(lakehouse, "Lakehouse", "Object Storage + Iceberg", "Слои raw/core/marts; данные доменов как продукты")
     ContainerDb(marts, "Аналитические витрины", "ClickHouse", "Батч- и потоковые витрины для отчётности")
     Container(dataportal, "Портал «Витрина данных»", "Web + semantic layer", "Самообслуживание: отчёты и конструктор, RBAC/RLS")
     Container(catalog, "Каталог данных", "DataHub", "Метаданные, lineage, владельцы, SLA датасетов")
 }
 
-System_Boundary(pf, "Платформенные сервисы") {
+System_Boundary(pf, "Платформенные сервисы — Yandex Cloud") {
     Container(apigw, "API Gateway", "Kong", "Внешние API: клиенты, партнёры, регуляторная отчётность")
     Container(iotgw, "IoT Gateway", "EMQX / MQTT", "Приём телеметрии: mTLS, сертификаты устройств, квоты и нормализация сообщений")
     Container(idp, "IdP / SSO", "Keycloak, OIDC", "Единая аутентификация, роли и атрибуты доступа")
